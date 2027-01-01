@@ -9,7 +9,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="2V KVADRATE">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23f7f2ea'/%3E%3Ctext x='256' y='300' font-size='190' text-anchor='middle' fill='%23e8782a' font-family='Arial,Helvetica,sans-serif' font-weight='bold'%3E2V%3C/text%3E%3Ctext x='256' y='430' font-size='62' text-anchor='middle' fill='%233b3127' font-family='Arial,Helvetica,sans-serif' letter-spacing='6'%3EKVADRATE%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-512.png">
@@ -151,7 +150,7 @@ function isAdmin(){return ADMINS.indexOf(me)>=0;}
 function canSee(o){return isAdmin()||o.owner===me||(o.access||[]).indexOf(me)>=0;}
 
 /* ------- синхронизация: Firebase Firestore REST ------- */
-var FIREBASE={apiKey:'AIzaSyB60k4HkCXSPxYtaECmzWXqE8VjjWdPm7w',projectId:'v-kvadrate-22'};
+var FIREBASE={apiKey:'AIzaSyCymvO3_z6-SODc5ZH5HcWV1gZdA46B-8',projectId:'v-kvadrate-1527e'};
 var FB_BASE='https://firestore.googleapis.com/v1/projects/'+FIREBASE.projectId+'/databases/(default)/documents';
 /* Исправлено: раньше путь собирался без имени документа (только коллекция),
    и PATCH уходил в .../documents/2vkvadrate — Firestore отвечал ошибкой.
@@ -649,7 +648,6 @@ function setMe(n){me=n;localStorage.setItem('v2me',n);save();render();}
 
 /* ================= СТАРТ ================= */
 (function(){
-  try{
   if(useFirebase()){
     localStorage.setItem('v2fbUrl',SYNC.fbUrl);localStorage.setItem('v2syncKey',SYNC.key);localStorage.setItem('v2fbPath',SYNC.fbPath);
     setStatus('Подключено к облаку');
@@ -661,7 +659,9 @@ function setMe(n){me=n;localStorage.setItem('v2me',n);save();render();}
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
 }
 </script>
 </body>
