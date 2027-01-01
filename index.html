@@ -534,7 +534,7 @@ function settingsHTML(){
   return h;
 }
 var installEvent=null;
-if('beforeinstallprompt' in window)window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvent=e;});
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvent=e;});
 function installApp(){if(installEvent){installEvent.prompt();installEvent=null;}else{alert('Нажмите меню браузера → «Установить приложение» (Android/Chrome) или «Поделиться» → «На экран „Домой“» (iPhone).');}}
 function saveSync(){
   var u=(document.getElementById('syUrl').value||'').trim();
