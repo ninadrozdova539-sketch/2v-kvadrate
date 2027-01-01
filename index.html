@@ -10,7 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="2V KVADRATE">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23f7f2ea'/%3E%3Ctext x='256' y='300' font-size='190' text-anchor='middle' fill='%23e8782a' font-family='Arial,Helvetica,sans-serif' font-weight='bold'%3E2V%3C/text%3E%3Ctext x='256' y='430' font-size='62' text-anchor='middle' fill='%233b3127' font-family='Arial,Helvetica,sans-serif' letter-spacing='6'%3EKVADRATE%3C/text%3E%3C/svg%3E">
-<link rel="manifest" id="manifestLink">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-512.png">
 <style>
 :root{--bg:#f7f2ea;--card:#fffdf9;--line:#e6dccb;--ink:#3b3127;--mute:#8d8070;--acc:#e8782a;--acc-bg:#f3c79c;--acc-bd:#eeae74;--btn:#ffffff;--barbg:#efe6d8;--bar:rgba(232,120,42,.55);--rnd:14px;--fs:15px;--pad:13px;--gap:11px;--font:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--hdr:var(--card);--hdrtx:var(--ink);--hdrbt:#ffffff;--hdrbt-on:var(--acc-bg);--ok:#4f7a3f}
 *{box-sizing:border-box}
@@ -148,16 +150,25 @@ var WD=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 function isAdmin(){return ADMINS.indexOf(me)>=0;}
 function canSee(o){return isAdmin()||o.owner===me||(o.access||[]).indexOf(me)>=0;}
 
-/* ------- синхронизация: Firebase Firestore REST + офлайн-очередь ------- */
-var FIREBASE={apiKey:'AIzaSyCymvO3_z6-SOCd5Z15HcKVw1gZdA46B-8',projectId:'v-kvadrate-1527e',appId:'1:678283047150:web:25a48c398404f463fb03ff'};
+/* ------- синхронизация: Firebase Firestore REST ------- */
+var FIREBASE={apiKey:'AIzaSyB60k4HkCXSPxYtaECmzWXqE8VjjWdPm7w',projectId:'v-kvadrate-22'};
+var FB_BASE='https://firestore.googleapis.com/v1/projects/'+FIREBASE.projectId+'/databases/(default)/documents';
+/* Исправлено: раньше путь собирался без имени документа (только коллекция),
+   и PATCH уходил в .../documents/2vkvadrate — Firestore отвечал ошибкой.
+   Теперь путь всегда «коллекция/документ»: 2vkvadrate/2vkvadrate */
 var SYNC={
-  fbUrl:localStorage.getItem('v2fbUrl')||('https://firestore.googleapis.com/v1/projects/'+FIREBASE.projectId+'/databases/(default)/documents'),
-  fbPath:localStorage.getItem('v2fbPath')||'2vkvadrate',
+  fbUrl:localStorage.getItem('v2fbUrl')||FB_BASE,
+  fbPath:localStorage.getItem('v2fbPath')||'2vkvadrate/2vkvadrate',
   key:localStorage.getItem('v2syncKey')||FIREBASE.apiKey,
-  projectId:function(){var m=String(this.fbUrl||'').match(/projects\/([^\/]+)/);return m&&m[1]?m[1]:FIREBASE.projectId;},
   status:'',busy:false,last:'',dirty:false};
 function useFirebase(){return !!SYNC.fbUrl && !!SYNC.key;}
-function fbDocUrl(){return SYNC.fbUrl.replace(/\/+$/,'')+'/v1/projects/'+encodeURIComponent(SYNC.projectId())+'/databases/(default)/documents/'+SYNC.fbPath+'?key='+encodeURIComponent(SYNC.key);}
+function fbDocUrl(){
+  var base=String(SYNC.fbUrl||FB_BASE).replace(/\/+$/,'');
+  var path=String(SYNC.fbPath||'2vkvadrate/2vkvadrate').replace(/^\/+|\/+$/g,'');
+  var seg=path.split('/');
+  if(seg.length===1)path=seg[0]+'/'+seg[0];
+  return base+'/'+path+'?key='+encodeURIComponent(SYNC.key);
+}
 function nowTime(){return new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});}
 function setStatus(t){SYNC.status=t;var el=document.getElementById('syncState');if(el)el.textContent=t;}
 function syncPush(cb){
@@ -166,9 +177,20 @@ function syncPush(cb){
   SYNC.busy=true;
   var body={fields:{data:{stringValue:JSON.stringify(S)}}};
   fetch(fbDocUrl(),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+    .then(function(r){
+      if(r.ok)return r.json();
+      return r.text().then(function(t){throw new Error('HTTP '+r.status+' '+String(t||'').slice(0,120));});
+    })
     .then(function(){SYNC.last=nowTime();SYNC.busy=false;SYNC.dirty=false;setStatus('Сохранено на сервере '+SYNC.last);if(SYNC.dirty)syncPush();if(cb)cb(true);})
-    .catch(function(e){SYNC.busy=false;setStatus('Нет связи — данные сохранены на устройстве');if(cb)cb(false);});
+    .catch(function(e){
+      SYNC.busy=false;SYNC.dirty=false;
+      var m=(e&&e.message)||'';
+      if(m.indexOf('403')>=0)setStatus('Ошибка 403: правила доступа не опубликованы или API выключен');
+      else if(m.indexOf('404')>=0)setStatus('Ошибка 404: документ 2vkvadrate/2vkvadrate не найден');
+      else if(m.indexOf('400')>=0)setStatus('Ошибка 400: неверный путь или ключ');
+      else setStatus('Нет связи — данные сохранены на устройстве ('+m.slice(0,80)+')');
+      if(cb)cb(false);
+    });
 }
 function syncPull(){
   if(!useFirebase())return Promise.resolve();
@@ -502,7 +524,7 @@ function settingsHTML(){
   h+='<div class="card"><b>Синхронизация между участниками</b>';
   h+='<p class="hint">Данные хранятся на вашем проекте Firebase Firestore. Вставьте адрес проекта и код команды — одинаковые на всех устройствах. Записи уходят на сервер сразу и приходят на другие устройства при каждом открытии приложения.</p>';
   h+='<div class="row" style="margin-top:8px"><input id="syUrl" placeholder="Адрес проекта: https://firestore.googleapis.com/v1/projects/…/databases/(default)/documents" value="'+esc(SYNC.fbUrl)+'"><input id="syKey" placeholder="API-ключ Firebase" value="'+esc(SYNC.key)+'"></div>';
-  h+='<div class="row" style="margin-top:8px"><input id="syPath" placeholder="Коллекция/документ (2vkvadrate)" value="'+esc(SYNC.fbPath)+'"></div>';
+  h+='<div class="row" style="margin-top:8px"><input id="syPath" placeholder="Коллекция/документ (2vkvadrate/2vkvadrate)" value="'+esc(SYNC.fbPath)+'"></div>';
   h+='<div class="row" style="margin-top:8px;justify-content:flex-start"><button onclick="saveSync()">Сохранить</button><button onclick="syncPush(function(){render();})">Отправить сейчас</button><button onclick="syncPull().then(render)">Загрузить сейчас</button></div>';
   h+='<p class="hint" style="margin:8px 0 0">Статус: <span id="syncState">'+(SYNC.status||(useFirebase()?'подключено — синхронизация идёт':'не подключено'))+'</span></p>';
   h+='<p class="hint" style="margin:6px 0 0">Если в поле адреса вставить просто ID проекта — адрес соберётся сам.</p></div>';
@@ -518,7 +540,8 @@ function installApp(){if(installEvent){installEvent.prompt();installEvent=null;}
 function saveSync(){
   var u=(document.getElementById('syUrl').value||'').trim();
   var k=(document.getElementById('syKey').value||'').trim();
-  var p=(document.getElementById('syPath').value||'').trim()||'2vkvadrate';
+  var p=(document.getElementById('syPath').value||'').trim()||'2vkvadrate/2vkvadrate';
+  if(p.indexOf('/')<0)p=p+'/'+p;
   if(u.indexOf('http')!==0){
     var m=u.match(/([a-z0-9-]+)\.firebaseapp\.com|1:[0-9]+:web:[a-f0-9]+/i);
     var id=m&&m[0]?m[0]:u;
@@ -627,22 +650,19 @@ function setMe(n){me=n;localStorage.setItem('v2me',n);save();render();}
 /* ================= СТАРТ ================= */
 (function(){
   try{
-    var ic=document.querySelector('link[rel="apple-touch-icon"]');
-    if(ic){
-      var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#f7f2ea"/><text x="256" y="300" font-size="190" text-anchor="middle" fill="#e8782a" font-family="Arial" font-weight="bold">2V</text><text x="256" y="430" font-size="62" text-anchor="middle" fill="#3b3127" font-family="Arial" letter-spacing="6">KVADRATE</text></svg>';
-      var mf={name:'2V KVADRATE',short_name:'2V KVADRATE',start_url:'.',display:'standalone',background_color:'#f7f2ea',theme_color:'#f7f2ea',icons:[{src:'data:image/svg+xml,'+encodeURIComponent(svg),sizes:'512x512',type:'image/svg+xml',purpose:'any'}]};
-      var lnk=document.getElementById('manifestLink');
-      if(lnk)lnk.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(mf));
-    }
-  }catch(e){}
   if(useFirebase()){
     localStorage.setItem('v2fbUrl',SYNC.fbUrl);localStorage.setItem('v2syncKey',SYNC.key);localStorage.setItem('v2fbPath',SYNC.fbPath);
     setStatus('Подключено к облаку');
     syncPull();
   }
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&useFirebase())syncPull();});
-  render();
-})();
+   render();
+  })();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+}
 </script>
 </body>
 </html>
